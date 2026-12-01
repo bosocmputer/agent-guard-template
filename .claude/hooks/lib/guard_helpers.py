@@ -250,7 +250,7 @@ def refresh_stale_task_state_on_head_move(
         return base_content
     has_stale_marker = "⚠️ HEAD เปลี่ยนเป็น" in base_content
     head_moved = bool(prev_head and prev_head != cur_head)
-    if not head_moved and not (has_stale_marker and cur_head not in base_content):
+    if not head_moved and not has_stale_marker:
         return base_content
     if not latest_commit:
         return mark_stale_objective_if_head_moved(base_content, prev_head or "old", cur_head)

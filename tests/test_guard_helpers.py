@@ -106,6 +106,16 @@ class GuardHelpersTest(unittest.TestCase):
         self.assertIn("- **Completed:** `1d631f5`", refreshed)
         self.assertIn("ห้าม push เอง • ห้าม commit AGENTS.md", refreshed)
         self.assertNotIn("Old commit 557", refreshed)
+        # Also auto-refreshes when stale marker already names cur_head (prev_head == cur_head)
+        refreshed_same = gh.refresh_stale_task_state_on_head_move(
+            base,
+            prev_head="1d631f5",
+            cur_head="1d631f5",
+            branch="feat/orders-customer-lookup",
+            latest_commit="1d631f5 573: เพิ่มปุ่มค้นหาทะเบียนลูกค้า",
+        )
+        self.assertIn("573: เพิ่มปุ่มค้นหาทะเบียนลูกค้า", refreshed_same)
+        self.assertNotIn("⚠️ HEAD เปลี่ยนเป็น", refreshed_same)
 
 
 if __name__ == "__main__":
