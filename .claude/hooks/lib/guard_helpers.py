@@ -234,6 +234,50 @@ def mark_stale_objective_if_head_moved(
     return "\n".join(lines) if updated else base_content
 
 
+def refresh_stale_task_state_on_head_move(
+    base_content: str,
+    prev_head: str,
+    cur_head: str,
+    branch: str = "",
+    latest_commit: str = "",
+) -> str:
+    """Auto-refresh stale Objective/Completed lines in TASK_STATE.md when git HEAD moves.
+
+    Preserves Active Constraints and any custom blocker notes while preventing
+    top-of-file Objective/Completed lines from drifting dozens of commits behind.
+    """
+    if not base_content or not cur_head:
+        return base_content
+    has_stale_marker = "⚠️ HEAD เปลี่ยนเป็น" in base_content
+    head_moved = bool(prev_head and prev_head != cur_head)
+    if not head_moved and not (has_stale_marker and cur_head not in base_content):
+        return base_content
+    if not latest_commit:
+        return mark_stale_objective_if_head_moved(base_content, prev_head or "old", cur_head)
+
+    ref_tag = f"`{branch}@{cur_head}`" if branch else f"`{cur_head}`"
+    clean_msg = re.sub(r"^[0-9a-f]{6,40}\s+", "", latest_commit.strip()).strip()
+    if not clean_msg:
+        clean_msg = latest_commit.strip()
+
+    lines = base_content.splitlines()
+    out = []
+    saw_objective = False
+    for ln in lines:
+        if "**Objective:**" in ln and not saw_objective:
+            out.append(f"- **Objective:** {clean_msg[:180]} *(auto-synced from {ref_tag})*")
+            saw_objective = True
+        elif "**Completed:**" in ln:
+            out.append(f"- **Completed:** `{cur_head}` *(auto-synced — see Recent Commits below)*")
+        elif "**Next Immediate Step:**" in ln:
+            out.append(f"- **Next Immediate Step:** Continue from {ref_tag} (check Recent Commits & Last Session Snapshot below)")
+        else:
+            out.append(ln)
+    if not saw_objective:
+        return mark_stale_objective_if_head_moved(base_content, prev_head or "old", cur_head)
+    return "\n".join(out)
+
+
 if __name__ == "__main__":
     import sys
 

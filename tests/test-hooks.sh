@@ -143,21 +143,21 @@ PYEOF
 assert_exit "Oversized TASK_STATE.md trimmed <= 2800B and older entries archived" 0 "$TRIM_OK"
 rm -rf "$TMP_TRIM_DIR"
 
-# 8. Same-session Auto-Handoff Nudge (>= 100) & Survival Mode (>= 120) vs fresh session isolation
+# 8. Same-session Auto-Handoff Nudge (>= 75t / 85k) & Survival Mode (>= 100t / 110k) vs fresh session isolation
 TMP_NUDGE_DIR="$(mktemp -d /tmp/agt-nudge-XXXXXX)"
 mkdir -p "$TMP_NUDGE_DIR/.claude/hooks"
 cp "$ROOT_DIR/.claude/hooks/telemetry-tracker.sh" "$TMP_NUDGE_DIR/.claude/hooks/"
-printf '{"sessionProof":{"sessionId":"abcd1234","opusTurns":105,"lastCacheTokens":90000},"events":[]}\n' > "$TMP_NUDGE_DIR/.claude/.telemetry.json"
+printf '{"sessionProof":{"sessionId":"abcd1234","opusTurns":80,"lastCacheTokens":90000},"events":[]}\n' > "$TMP_NUDGE_DIR/.claude/.telemetry.json"
 NUDGE_SAME=$(bash "$TMP_NUDGE_DIR/.claude/hooks/telemetry-tracker.sh" --hook-stdin prompt <<< '{"session_id":"abcd1234-full","prompt":"ทำต่อ"}' 2>/dev/null || true)
 NUDGE_FRESH=$(bash "$TMP_NUDGE_DIR/.claude/hooks/telemetry-tracker.sh" --hook-stdin prompt <<< '{"session_id":"ffff9999-new","prompt":"ทำต่อ"}' 2>/dev/null || true)
-printf '{"sessionProof":{"sessionId":"abcd1234","opusTurns":125,"lastCacheTokens":90000},"events":[]}\n' > "$TMP_NUDGE_DIR/.claude/.telemetry.json"
+printf '{"sessionProof":{"sessionId":"abcd1234","opusTurns":105,"lastCacheTokens":90000},"events":[]}\n' > "$TMP_NUDGE_DIR/.claude/.telemetry.json"
 SURVIVAL_SAME=$(bash "$TMP_NUDGE_DIR/.claude/hooks/telemetry-tracker.sh" --hook-stdin prompt <<< '{"session_id":"abcd1234-full","prompt":"ทำต่อ"}' 2>/dev/null || true)
 echo "$NUDGE_SAME" | grep -q "AUTO-HANDOFF NUDGE" && RC_NUDGE_SAME=0 || RC_NUDGE_SAME=1
 echo "$NUDGE_FRESH" | grep -q "AUTO-HANDOFF NUDGE" && RC_NUDGE_FRESH=1 || RC_NUDGE_FRESH=0
 echo "$SURVIVAL_SAME" | grep -q "SURVIVAL MODE" && RC_SURVIVAL_SAME=0 || RC_SURVIVAL_SAME=1
-assert_exit "Emit AUTO-HANDOFF NUDGE when same session has 100-119 opusTurns" 0 "$RC_NUDGE_SAME"
+assert_exit "Emit AUTO-HANDOFF NUDGE when same session has 75-99 opusTurns / 85k-109k tokens" 0 "$RC_NUDGE_SAME"
 assert_exit "Do NOT emit stale AUTO-HANDOFF NUDGE on fresh /clear session" 0 "$RC_NUDGE_FRESH"
-assert_exit "Emit SURVIVAL MODE when same session has >=120 opusTurns without /clear" 0 "$RC_SURVIVAL_SAME"
+assert_exit "Emit SURVIVAL MODE when same session has >=100 opusTurns without /clear" 0 "$RC_SURVIVAL_SAME"
 rm -rf "$TMP_NUDGE_DIR"
 
 # 9. Migration-Before-Main Push Gate: block pushing new SQL migration to main, allow uat & MIGRATION_PROD_VERIFIED=1
@@ -270,9 +270,9 @@ AG_UUID="11111111-2222-3333-4444-555555555555"
 mkdir -p "$TMP_AG_HOME/.gemini/antigravity/brain/$AG_UUID/.system_generated/logs"
 cat > "$TMP_AG_HOME/.gemini/antigravity/brain/$AG_UUID/.system_generated/logs/transcript.jsonl" <<'JEOF'
 {"type":"USER_INPUT","source":"USER_EXPLICIT","content":"<USER_REQUEST>test prompt</USER_REQUEST>"}
-{"type":"PLANNER_RESPONSE","input_tokens":12000,"cache_read_tokens":148000,"output_tokens":500}
+{"type":"PLANNER_RESPONSE","input_tokens":12000,"cache_read_tokens":148000,"output_tokens":500,"tool_calls":[{"name":"read_file","args":{"Path":"a.ts"}},{"name":"edit_file","args":{"Path":"a.ts"}},{"name":"write_file","args":{"Path":"b.ts"}},{"name":"run_command","args":{"CommandLine":"npm test && npm run build"}}]}
 JEOF
-printf '{"agSessions":{"prev-uuid":{"turns":5,"steps":10,"lastCacheTokens":1000}},"sessionProof":{"sessionId":"11111111","opusTurns":12,"lastCacheTokens":135000}}\n' > "$TMP_AG_DIR/.claude/.telemetry.json"
+printf '{"agSessions":{"prev-uuid":{"turns":5,"steps":10,"lastCacheTokens":1000}},"sessionProof":{"sessionId":"11111111","opusTurns":12,"lastCacheTokens":90000}}\n' > "$TMP_AG_DIR/.claude/.telemetry.json"
 AG_NUDGE_OUT=$(HOME="$TMP_AG_HOME" bash "$TMP_AG_DIR/.claude/hooks/telemetry-tracker.sh" --hook-stdin prompt <<< "{\"conversationId\":\"$AG_UUID\",\"prompt\":\"ทำต่อ\"}" 2>/dev/null || true)
 AG_PRESERVE_OK=$(python3 - "$TMP_AG_DIR/.claude/.telemetry.json" "$TMP_AG_HOME/.gemini/antigravity/brain/$AG_UUID/.system_generated/logs/transcript.jsonl" <<'PYEOF'
 import json, sys
@@ -282,15 +282,17 @@ print("0" if ok else "1")
 PYEOF
 )
 echo "$AG_NUDGE_OUT" | grep -q "AUTO-HANDOFF NUDGE" && echo "$AG_NUDGE_OUT" | grep -q "/compact" && ! echo "$AG_NUDGE_OUT" | grep -q "/clear" && RC_AG_NUDGE=0 || RC_AG_NUDGE=1
-printf '{"agSessions":{"prev-uuid":{"turns":5,"steps":10,"lastCacheTokens":1000}},"sessionProof":{"sessionId":"11111111","opusTurns":12,"lastCacheTokens":160000}}\n' > "$TMP_AG_DIR/.claude/.telemetry.json"
+printf '{"agSessions":{"prev-uuid":{"turns":5,"steps":10,"lastCacheTokens":1000}},"sessionProof":{"sessionId":"11111111","opusTurns":12,"lastCacheTokens":115000}}\n' > "$TMP_AG_DIR/.claude/.telemetry.json"
 AG_SURV_OUT=$(HOME="$TMP_AG_HOME" bash "$TMP_AG_DIR/.claude/hooks/telemetry-tracker.sh" --hook-stdin prompt <<< "{\"conversationId\":\"$AG_UUID\",\"prompt\":\"ทำต่อ\"}" 2>/dev/null || true)
 echo "$AG_SURV_OUT" | grep -q "SURVIVAL MODE" && echo "$AG_SURV_OUT" | grep -q "/compact" && ! echo "$AG_SURV_OUT" | grep -q "/clear" && RC_AG_SURV=0 || RC_AG_SURV=1
 AG_AUDIT_OUT=$(HOME="$TMP_AG_HOME" bash "$TMP_AG_DIR/.claude/hooks/audit-session-proof.sh" --brief "$TMP_AG_DIR" 2>/dev/null || true)
 echo "$AG_AUDIT_OUT" | grep -q "160,000" && echo "$AG_AUDIT_OUT" | grep -q "/compact" && ! echo "$AG_AUDIT_OUT" | grep -q "/clear" && RC_AG_AUDIT=0 || RC_AG_AUDIT=1
+echo "$AG_AUDIT_OUT" | grep -q 'สแกนไฟล์ `1`' && echo "$AG_AUDIT_OUT" | grep -q 'แก้ไฟล์+Checkpoint `2`' && echo "$AG_AUDIT_OUT" | grep -q 'รันเทสต์ `1`' && RC_AG_TOOLS=0 || RC_AG_TOOLS=1
 assert_exit "Antigravity telemetry preserves agSessions and auto-resolves transcript path" 0 "$AG_PRESERVE_OK"
-assert_exit "Antigravity prompt hook emits /compact AUTO-HANDOFF NUDGE at >=130k tokens (no /clear)" 0 "$RC_AG_NUDGE"
-assert_exit "Antigravity prompt hook emits /compact SURVIVAL MODE at >=150k tokens (no /clear)" 0 "$RC_AG_SURV"
+assert_exit "Antigravity prompt hook emits /compact AUTO-HANDOFF NUDGE at >=85k tokens (no /clear)" 0 "$RC_AG_NUDGE"
+assert_exit "Antigravity prompt hook emits /compact SURVIVAL MODE at >=110k tokens (no /clear)" 0 "$RC_AG_SURV"
 assert_exit "Antigravity audit-session-proof reports real 160,000 context tokens with /compact (no /clear)" 0 "$RC_AG_AUDIT"
+assert_exit "Antigravity audit-session-proof counts read_file/edit_file/write_file/run_command test calls" 0 "$RC_AG_TOOLS"
 rm -rf "$TMP_AG_DIR" "$TMP_AG_HOME"
 
 # 9.6 Git Worktree fallback: audit-session-proof resolves main repo .claude/ (.telemetry.json & project-pitfalls.md) when worktree has no .claude/

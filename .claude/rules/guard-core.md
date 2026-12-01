@@ -6,8 +6,10 @@ description: "(กฎแกนกลาง Universal Guard — โหลดอ�
 These non-negotiable guardrails apply to **every repository** (including repos with a custom `CLAUDE.md`):
 
 1. **Native Subagent Discipline & Quota Budget:**
-   - Let each engine use its built-in native subagents (`Agent` in Claude Code / `invoke_subagent` in Antigravity) naturally — **never** pass `model="opus"` to a subagent (use `model="sonnet"` for worker/implementer/verifier subagents in Claude Code, or `Model="flash"` for browser/light subagents in Antigravity).
-   - **Pre-Mapped Fast Path (Skip Explorers ONLY, NOT Workers):** When the prompt already names exact target files/lines, **skip explorer subagents**, **BUT for multi-file edits (`>= 6` files) or `>= 2` independent modules/tracks (e.g. Backend + Frontend, or multiple channels), MUST shard implementation + tests across `2–4` parallel worker subagents (`model="sonnet"`)** so the main Opus window stays a thin dispatcher (`<= 20` turns) instead of burning 40–60 turns at 200k+ context. Keep total spawns `<= 4` subagents per prompt to prevent token bursts (`>= 6M` tokens).
+   - Let each engine use its built-in native subagents naturally — **never** pass `model="opus"` to a subagent:
+     - **Claude Code (`Agent`):** use `model="sonnet"` for workers/implementers/verifiers.
+     - **Antigravity (`invoke_subagent`):** use `Model="flash"` for `research`/`browser`/light subagents and `Model="inherit"` for coding workers.
+   - **Pre-Mapped Fast Path (Skip Explorers, Smart Sharding):** When the prompt already names exact target files/lines, **skip explorer subagents**. Shard implementation + tests across `2–4` parallel worker subagents when there are **`>= 2` independent heavy tracks** (e.g. SQL migration + multi-page UI), **`>= 6` substantial edited files**, **or parent context `>= 85k` tokens** — do NOT force subagents for small mechanical edits (e.g. 1–10 line tweaks across sibling files) where the fresh main window is cheaper (`<= 35` turns). Keep total spawns `<= 4` subagents per prompt to prevent token bursts (`>= 6M` tokens).
 2. **6-Turn Investigation, Debug & SSH/Ops Ceiling:**
    - Batch remote checks (`ssh`, `docker logs`, `docker ps`, `psql`, `gh run view`) into **1–2 compound commands per step**.
    - If tracing/debugging exceeds **6 read/inspect/SSH calls** without a verified fix, stop looping in the main window and delegate root-cause tracing to a fresh subagent (under the 2-Strike rule).
@@ -16,9 +18,9 @@ These non-negotiable guardrails apply to **every repository** (including repos w
 4. **Compact Cross-Engine Memory (`TASK_STATE.md` & `project-pitfalls.md`):**
    - **`TASK_STATE.md` (above `## 🔄 Auto-Synced Git & Session State`):** Replace current status in place; keep **`<= 20 lines` AND `<= 2,500 bytes`** (older entries auto-archive to `.claude/.task-state-archive.md`).
    - **`.claude/rules/project-pitfalls.md`:** Strictly **1 concise line (`<= 180 chars`) per rule**, max 30 rules and **`<= 4,500 bytes`** total.
-5. **Auto-Handoff Nudge (`100t`) & Survival Mode (`120t`):**
-   - At `100–119` parent turns: update `TASK_STATE.md` and suggest `/compact` (Antigravity) / `/clear` (Claude Code) or starting a new chat + `"ทำต่อ"` in 1 line.
-   - At `>= 120` parent turns (or `>= 150k` tokens): switch to thin-dispatcher mode, delegating edits/log tracing to fresh subagents and syncing `TASK_STATE.md` every turn.
+5. **Auto-Handoff Nudge (`75t` / `85k`) & Survival Mode (`100t` / `110k`):**
+   - At `75–99` parent turns (or `>= 85k` tokens): update `TASK_STATE.md` and suggest `/compact` (Antigravity) / `/clear` (Claude Code) or starting a new chat + `"ทำต่อ"` in 1 line.
+   - At `>= 100` parent turns (or `>= 110k` tokens): switch to thin-dispatcher mode, delegating edits/log tracing to fresh subagents and syncing `TASK_STATE.md` every turn.
 6. **Zero-Token Production Safety Gates (`validate-bash.sh` & `protect-sensitive-files.sh`):**
    - Never read, print, edit, or commit `.env*` (root or subfolders), `*.key`, `*.pem`, `*.sqlite`, `*.db`, or host credentials (`~/.ssh`, `~/.aws`, `~/.kube`).
    - Never `git push` commits containing new SQL migrations (`migrations/*.sql`) to `main`/`master` until applied on Production DB (`MIGRATION_PROD_VERIFIED=1` or `RELEASE_APPROVED=1`; `uat`/preview branches unaffected).

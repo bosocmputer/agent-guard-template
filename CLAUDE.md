@@ -18,8 +18,11 @@ Inspect root manifest files (including monorepo subfolders) to run the exact Tie
 ---
 
 ## 1. Native Subagent Delegation & Quota Discipline
-- Use each engine's native subagents (`Agent` in Claude Code / `invoke_subagent` in Antigravity) naturally — never pass `model="opus"` to a subagent (use `model="sonnet"` for workers).
-- **Pre-Mapped Fast Path (Skip Explorers ONLY, NOT Workers):** When target files/lines are already given in the prompt, skip explorer subagents, **but for `>= 6` files or `>= 2` independent modules/tracks, MUST delegate parallel worker subagents (`2–4` `model="sonnet"` workers)** so the main Opus window stays `<= 20` turns instead of burning 50+ turns at high context. Stay within **`<= 4` subagents per prompt**.
+- Use each engine's native subagents naturally — never pass `model="opus"` to a subagent:
+  - **Claude Code (`Agent`):** use `model="sonnet"` for workers/verifiers (`haiku` for trivial lookups).
+  - **Antigravity (`invoke_subagent`):** use `Model="flash"` for `research`/`browser`/light tasks, and `Model="inherit"` for heavy coding workers.
+- **Pre-Mapped Fast Path (Skip Explorers, Smart Sharding):** When target files/lines are already given in the prompt, skip explorer subagents. Delegate **`2–4` parallel worker subagents** when there are **`>= 2` independent heavy tracks**, **`>= 6` substantial edited files**, or **parent context `>= 85k` tokens** — skip subagents for small mechanical tweaks where the main window is cheaper (`<= 35` turns). Stay within **`<= 4` subagents per prompt**.
+- **Context Hygiene:** When `CONTEXT_TOKEN_HIGH` (`>= 85k` tokens/turn) fires or after every 2–3 commits, recommend `/compact` (Antigravity) / `/clear` (Claude Code) or a fresh chat + `"ทำต่อ"`.
 - **6-Turn Investigation / SSH Ceiling:** Batch remote checks (`ssh`/`docker`/`psql`/`gh`) into 1–2 compound commands; if tracing exceeds 6 calls without a fix, stop and delegate to a fresh subagent.
 - **One Slice Per Prompt:** Complete the requested slice, verify with fresh terminal output, report, and stop.
 
@@ -41,6 +44,6 @@ Inspect root manifest files (including monorepo subfolders) to run the exact Tie
 ---
 
 ## 4. Cross-Engine Memory (`TASK_STATE.md` & `.claude/rules/project-pitfalls.md`)
-- Update `TASK_STATE.md` (`<= 20 lines`, `<= 2,500 bytes` above the `Auto-Synced` marker) on milestones or before `/compact` (Antigravity) / `/clear` (Claude Code) so switching between Claude Code and Antigravity resumes seamlessly on `"ทำต่อ"`.
+- `TASK_STATE.md` (`<= 20 lines`, `<= 2,500 bytes` above the `Auto-Synced` marker) auto-refreshes stale `Objective`/`Completed` lines whenever Git `HEAD` advances; update top `Active Constraints` / `Next Immediate Step` on milestones or before `/compact` (Antigravity) / `/clear` (Claude Code) so switching engines resumes seamlessly on `"ทำต่อ"`.
 - Distill real blockers/bugs/corrections into 1 concise line (`<= 180 chars`, max 30 rules) in `.claude/rules/project-pitfalls.md`.
 - Detailed domain rules load automatically from `.claude/rules/` (`guard-core.md`, `code-simplicity.md`, `execution-discipline.md`, `testing-and-api.md`, `ui-anti-slop.md`, `project-pitfalls.md`) and `.claude/skills/`.

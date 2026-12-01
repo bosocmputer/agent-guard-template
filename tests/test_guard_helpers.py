@@ -86,6 +86,27 @@ class GuardHelpersTest(unittest.TestCase):
         self.assertIn("abc1234", marked3)
         self.assertNotIn("7da69b0", marked3)
 
+    def test_refresh_stale_task_state_on_head_move_updates_objective_and_preserves_constraints(self):
+        base = (
+            "# Active Task Handoff State\n"
+            "- **Objective:** Old commit 557 *(⚠️ HEAD เปลี่ยนเป็น 1d631f5 — อัปเดต Objective เมื่อเริ่มงานใหม่)*\n"
+            "- **Completed:** commit 557\n"
+            "- **Active Constraints:** ห้าม push เอง • ห้าม commit AGENTS.md\n"
+            "- **Next Immediate Step:** old step"
+        )
+        refreshed = gh.refresh_stale_task_state_on_head_move(
+            base,
+            prev_head="fa1f2bb",
+            cur_head="1d631f5",
+            branch="feat/orders-customer-lookup",
+            latest_commit="1d631f5 573: เพิ่มปุ่มค้นหาทะเบียนลูกค้า",
+        )
+        self.assertIn("573: เพิ่มปุ่มค้นหาทะเบียนลูกค้า", refreshed)
+        self.assertIn("feat/orders-customer-lookup@1d631f5", refreshed)
+        self.assertIn("- **Completed:** `1d631f5`", refreshed)
+        self.assertIn("ห้าม push เอง • ห้าม commit AGENTS.md", refreshed)
+        self.assertNotIn("Old commit 557", refreshed)
+
 
 if __name__ == "__main__":
     unittest.main()

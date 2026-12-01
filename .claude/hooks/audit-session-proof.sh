@@ -324,6 +324,9 @@ def scan_ag_file(fpath):
         "prompt_turns": 0,
         "prompt_steps": 0,
         "prompt_tokens": 0,
+        "prompt_reads": 0,
+        "prompt_edits": 0,
+        "prompt_tests": 0,
         "prompt_invoke_specs": [],
         "prompt_spawned_cids": [],
         "is_subagent": False,
@@ -365,6 +368,9 @@ def scan_ag_file(fpath):
                     res["prompt_turns"] = 0
                     res["prompt_steps"] = 1
                     res["prompt_tokens"] = 0
+                    res["prompt_reads"] = 0
+                    res["prompt_edits"] = 0
+                    res["prompt_tests"] = 0
                     res["prompt_invoke_specs"] = []
                     res["prompt_spawned_cids"] = []
                 elif idx < 8 and not has_user_explicit and (('"SYSTEM_MESSAGE"' in line and "sender=" in line) or ("You are a subagent" in line)):
@@ -435,6 +441,14 @@ def scan_ag_file(fpath):
                                         rec = str(args.get("Recipient") or "").strip('"')
                                         if re.match(r"^[0-9a-f-]{36}$", rec) and rec not in res["prompt_spawned_cids"]:
                                             res["prompt_spawned_cids"].append(rec)
+                                    elif tname in ("read_file", "view_file", "view_file_outline", "view_code_item", "grep_search", "find_by_name", "list_dir", "Read", "Grep", "Glob"):
+                                        res["prompt_reads"] += 1
+                                    elif tname in ("edit_file", "write_file", "replace_file_content", "multi_replace_file_content", "write_to_file", "Edit", "Write", "MultiEdit"):
+                                        res["prompt_edits"] += 1
+                                    elif tname in ("run_command", "Bash"):
+                                        cmd_s = str(args.get("CommandLine") or args.get("command") or "")
+                                        if any(k in cmd_s for k in ("npm test", "npm run test", "npm run typecheck", "npm run lint", "npm run build", "tsc ", "go test", "go vet", "go build", "vitest", "jest", "pytest", "flutter test", "flutter analyze", "cargo test", "node --test", "unittest", "test-hooks.sh", "playwright")):
+                                            res["prompt_tests"] += 1
                     except Exception:
                         pass
                 elif "Created the following subagent:" in line:
@@ -470,7 +484,7 @@ def analyze_ag_session(cid, p_cached, ag_map):
     tpath = p_cached.get("transcriptPath") or os.path.expanduser(f"~/.gemini/antigravity/brain/{cid}/.system_generated/logs/transcript.jsonl")
     cand = os.path.join(os.path.dirname(tpath), "transcript.jsonl") if tpath else ""
     use_p = cand if (cand and os.path.isfile(cand)) else (tpath if (tpath and os.path.isfile(tpath)) else "")
-    live = scan_ag_file(use_p) if use_p else {"turns": 0, "steps": 0, "tokens": 0, "last_cache_tokens": 0, "first_prompt": "", "last_prompt": "", "prompt_turns": 0, "prompt_steps": 0, "prompt_tokens": 0, "prompt_invoke_specs": [], "prompt_spawned_cids": [], "invoke_specs": [], "spawned_subs": [], "checkpoint_subs": [], "browser_facts": {}, "step_refs": {}, "reply_counts": {}}
+    live = scan_ag_file(use_p) if use_p else {"turns": 0, "steps": 0, "tokens": 0, "last_cache_tokens": 0, "first_prompt": "", "last_prompt": "", "prompt_turns": 0, "prompt_steps": 0, "prompt_tokens": 0, "prompt_reads": 0, "prompt_edits": 0, "prompt_tests": 0, "prompt_invoke_specs": [], "prompt_spawned_cids": [], "invoke_specs": [], "spawned_subs": [], "checkpoint_subs": [], "browser_facts": {}, "step_refs": {}, "reply_counts": {}}
 
     epoch = os.path.getmtime(use_p) if use_p else float(p_cached.get("epoch") or 0)
     mtime_str = datetime.fromtimestamp(epoch).strftime("%Y-%m-%d %H:%M:%S") if epoch > 0 else (p_cached.get("mtime") or "")
@@ -481,6 +495,9 @@ def analyze_ag_session(cid, p_cached, ag_map):
     last_p = live["last_prompt"] or p_cached.get("lastPrompt") or first_p
     prompt_turns = live["prompt_turns"] if live["turns"] > 0 else int(p_cached.get("promptTurns") or 0)
     prompt_steps = live["prompt_steps"] if live["turns"] > 0 else int(p_cached.get("promptSteps") or 0)
+    prompt_reads = live["prompt_reads"] if live["turns"] > 0 else int(p_cached.get("promptReads") or 0)
+    prompt_edits = live["prompt_edits"] if live["turns"] > 0 else int(p_cached.get("promptEdits") or 0)
+    prompt_tests = live["prompt_tests"] if live["turns"] > 0 else int(p_cached.get("promptTests") or 0)
     prompt_cids = list(live["prompt_spawned_cids"]) if live["turns"] > 0 else list(p_cached.get("promptSpawnedCids") or [])
     prompt_specs = list(live["prompt_invoke_specs"]) if live["turns"] > 0 else list(p_cached.get("promptInvokeSpecs") or [])
     specs = live["invoke_specs"] if live["invoke_specs"] else (p_cached.get("invokeSpecs") or [])
@@ -612,6 +629,9 @@ def analyze_ag_session(cid, p_cached, ag_map):
             p_cached["lastPrompt"] = last_p
             p_cached["promptTurns"] = prompt_turns
             p_cached["promptSteps"] = prompt_steps
+            p_cached["promptReads"] = prompt_reads
+            p_cached["promptEdits"] = prompt_edits
+            p_cached["promptTests"] = prompt_tests
             p_cached["promptInvokeSpecs"] = prompt_specs
             p_cached["promptSpawnedCids"] = prompt_cids
         p_cached["_dirty"] = True
@@ -638,6 +658,9 @@ def analyze_ag_session(cid, p_cached, ag_map):
         "prompt_sonnet": prompt_self_turns,
         "prompt_haiku": prompt_flash_turns,
         "prompt_steps": prompt_steps,
+        "prompt_reads": prompt_reads,
+        "prompt_edits": prompt_edits,
+        "prompt_tests": prompt_tests,
         "prompt_sub_count": max(len(prompt_cids), len(prompt_specs)),
         "prompt_roles": prompt_roles,
         "prompt_sub_tokens": prompt_sub_tokens,
@@ -901,13 +924,19 @@ def sync_task_state(r_dir):
             base_content = ""
     if not base_content:
         base_content = "# Active Task Handoff State\n- **Objective:** Resume from the latest Git state and checkpoints below."
-    elif prev_head_sha and head_sha and prev_head_sha != head_sha:
+    elif head_sha and ((prev_head_sha and prev_head_sha != head_sha) or ("⚠️ HEAD เปลี่ยนเป็น" in base_content)):
         try:
             _lib_dir = os.path.join(r_dir, ".claude", "hooks", "lib")
             if os.path.isdir(_lib_dir) and _lib_dir not in sys.path:
                 sys.path.insert(0, _lib_dir)
             import guard_helpers as _gh
-            base_content = _gh.mark_stale_objective_if_head_moved(base_content, prev_head_sha, head_sha)
+            base_content = _gh.refresh_stale_task_state_on_head_move(
+                base_content,
+                prev_head_sha,
+                head_sha,
+                branch=branch,
+                latest_commit=commits[0] if commits else "",
+            )
         except Exception:
             pass
     # 0-Token Auto-Trim & Archive: keep top section compact (<= 2,800 bytes) so every new session/subagent does not waste tokens loading old deploy logs
@@ -1183,7 +1212,7 @@ if brief_mode:
     cur_strikes = int(td.get("strikeCount", 0)) if isinstance(td, dict) else 0
     if cur_strikes >= 2:
         tripwires.append(f"⚠️ `LOOP_STRIKE_HIGH` ({strike_str} — หยุดเดาและถามผู้ใช้)")
-    turn_ceiling = 30 if cmd_sub_tot > 0 else 20
+    turn_ceiling = 35 if (cmd_sub_tot > 0 or d_edits >= 8) else 25
     if cmd_opus > turn_ceiling:
         tripwires.append(f"⚠️ `TURN_BUDGET_EXCEEDED` (หน้าต่างหลักรัน {cmd_opus} รอบ > เพดาน {turn_ceiling} รอบ/คำสั่ง)")
     if cmd_sub_toks >= 6000000 or burn_5hr_parent >= 300:
@@ -1195,11 +1224,13 @@ if brief_mode:
         tripwires.append(f"🔥 `TOKEN_BURST_WARNING` ({' / '.join(burst_parts)})")
     last_cache_tok = int(acc.get("last_cache_tokens") or 0)
     reset_cmd = "พิมพ์ `/compact` หรือเปิดแชทใหม่" if acc.get("engine") == "antigravity" else "พิมพ์ `/clear`"
-    if last_cache_tok >= 150000:
-        tripwires.append(f"🚨 `CONTEXT_TOKEN_BLOAT` (Context สะสม {last_cache_tok:,} tokens/รอบ > 150k — โหมด Survival Mode หรือ{reset_cmd})")
-    elif acc["opus"] >= 120:
-        tripwires.append(f"🛡️ `SURVIVAL_MODE_ACTIVE` (หน้าต่างหลักสะสม {acc['opus']} รอบ >= 120 — ใช้โหมด Ultra-Thin Dispatcher โยนงานให้ Subagent สด หรือ{reset_cmd})")
-    elif acc["opus"] >= 80:
+    if last_cache_tok >= 110000:
+        tripwires.append(f"🚨 `CONTEXT_TOKEN_BLOAT` (Context สะสม {last_cache_tok:,} tokens/รอบ >= 110k — โหมด Survival Mode หรือ{reset_cmd})")
+    elif last_cache_tok >= 85000:
+        tripwires.append(f"⚠️ `CONTEXT_TOKEN_HIGH` (Context สะสม {last_cache_tok:,} tokens/รอบ >= 85k — แนะนำ{reset_cmd}เมื่อจบขั้นนี้)")
+    elif acc["opus"] >= 100:
+        tripwires.append(f"🛡️ `SURVIVAL_MODE_ACTIVE` (หน้าต่างหลักสะสม {acc['opus']} รอบ >= 100 — ใช้โหมด Ultra-Thin Dispatcher โยนงานให้ Subagent สด หรือ{reset_cmd})")
+    elif acc["opus"] >= 65:
         tripwires.append(f"⚠️ `CONTEXT_WINDOW_BLOAT` (หน้าต่างหลักสะสม {acc['opus']} รอบ — แนะนำ{reset_cmd}เมื่อจบขั้นนี้)")
     if d_blocks > 0:
         tripwires.append(f"⚠️ `PERMISSION_GATE_TRIGGERED` (บล็อกคำสั่งผิดกฎ {d_blocks} ครั้งในรอบนี้)")
@@ -1214,8 +1245,8 @@ if brief_mode:
     if tripwires:
         print(f"- **⚡ Harness Tripwires (Layer 6 SLA):** {' | '.join(tripwires)}{burn_note}")
     else:
-        ctx_note = f" · Context `{last_cache_tok:,}/150,000 tokens`" if last_cache_tok > 0 else ""
-        print(f"- **⚡ Harness Tripwires (Layer 6 SLA):** ✅ `ปกติ (No Behavioral Drift)` — รอบคำสั่ง `{cmd_opus}/{turn_ceiling}` · สะสมหน้าต่างหลัก `{acc['opus']}/80`{ctx_note}{burn_note}")
+        ctx_note = f" · Context `{last_cache_tok:,}/110,000 tokens`" if last_cache_tok > 0 else ""
+        print(f"- **⚡ Harness Tripwires (Layer 6 SLA):** ✅ `ปกติ (No Behavioral Drift)` — รอบคำสั่ง `{cmd_opus}/{turn_ceiling}` · สะสมหน้าต่างหลัก `{acc['opus']}/65`{ctx_note}{burn_note}")
     sys.exit(0)
 
 print("================================================================================")
