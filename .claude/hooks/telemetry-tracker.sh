@@ -199,10 +199,12 @@ if [ "$MODE_TYPE" = "stdin" ] && [ "$ENGINE" = "antigravity" ]; then
       AG_PREV_SID=$(grep -oE '"sessionId"[[:space:]]*:[[:space:]]*"[^"]+"' "$TELEMETRY_FILE" 2>/dev/null | head -1 | sed -E 's/^"sessionId"[[:space:]]*:[[:space:]]*"//;s/"$//' | cut -c1-8)
       AG_OPUS_TURNS=$(grep -oE '"opusTurns"[[:space:]]*:[[:space:]]*[0-9]+' "$TELEMETRY_FILE" 2>/dev/null | head -1 | grep -oE '[0-9]+' || echo "0")
       AG_CTX_TOK=$(grep -oE '"lastCacheTokens"[[:space:]]*:[[:space:]]*[0-9]+' "$TELEMETRY_FILE" 2>/dev/null | head -1 | grep -oE '[0-9]+' || echo "0")
-      if [ -n "$AG_CUR_SID" ] && [ "$AG_CUR_SID" = "$AG_PREV_SID" ] && { [ "${AG_OPUS_TURNS:-0}" -ge 100 ] || [ "${AG_CTX_TOK:-0}" -ge 110000 ]; } 2>/dev/null; then
+      if [ -n "$AG_CUR_SID" ] && [ "$AG_CUR_SID" = "$AG_PREV_SID" ] && { [ "${AG_OPUS_TURNS:-0}" -ge 90 ] || [ "${AG_CTX_TOK:-0}" -ge 110000 ]; } 2>/dev/null; then
         printf '{"injectSteps":[{"systemMessage":{"systemMessage":"[🛡️ SURVIVAL MODE — Parent %s turns · %s tokens]: แชทสะสมรอบ/Context สูงแล้ว ให้ delegate งานแก้โค้ด/ไล่ล็อกให้ subagent ใหม่ ตอบกระชับ อัปเดต TASK_STATE.md และแนะนำพิมพ์ /compact หรือเปิดแชทใหม่"}}]}\n' "$AG_OPUS_TURNS" "$AG_CTX_TOK"
-      elif [ -n "$AG_CUR_SID" ] && [ "$AG_CUR_SID" = "$AG_PREV_SID" ] && { [ "${AG_OPUS_TURNS:-0}" -ge 75 ] || [ "${AG_CTX_TOK:-0}" -ge 85000 ]; } 2>/dev/null; then
+      elif [ -n "$AG_CUR_SID" ] && [ "$AG_CUR_SID" = "$AG_PREV_SID" ] && { [ "${AG_OPUS_TURNS:-0}" -ge 65 ] || [ "${AG_CTX_TOK:-0}" -ge 85000 ]; } 2>/dev/null; then
         printf '{"injectSteps":[{"systemMessage":{"systemMessage":"[🚨 AUTO-HANDOFF NUDGE — Parent %s turns · %s tokens]: แชทสะสมรอบสูงแล้ว ท้ายคำตอบให้สรุป TASK_STATE.md (<=2,500B) พร้อมแนะนำพิมพ์ /compact หรือเปิดแชทใหม่แล้วพิมพ์ ทำต่อ"}}]}\n' "$AG_OPUS_TURNS" "$AG_CTX_TOK"
+      elif [ -n "$AG_CUR_SID" ] && [ "$AG_CUR_SID" = "$AG_PREV_SID" ] && [ "${AG_OPUS_TURNS:-0}" -ge 40 ] 2>/dev/null; then
+        printf '{"injectSteps":[{"systemMessage":{"systemMessage":"[⚡ SUBAGENT OFFLOAD NUDGE — Parent %s turns]: หากงานรอบนี้แก้ >= 6 ไฟล์หรือมีหลายแทร็กอิสระ ให้แตก subagent (flash/inherit) เพื่อคุม Context หน้าต่างหลัก"}}]}\n' "$AG_OPUS_TURNS"
       else
         printf '{}\n'
       fi
@@ -219,10 +221,12 @@ elif [ "$MODE_TYPE" = "stdin" ] && [ "$ENGINE" = "claude" ] && [ "$HOOK_STAGE" =
   if [ -z "$CUR_SID" ] || [ -z "$PREV_SID" ] || [ "$CUR_SID" = "$PREV_SID" ]; then
     SAME_SESSION=1
   fi
-  if [ "$SAME_SESSION" -eq 1 ] && { [ "${LAST_CTX_TOK:-0}" -ge 110000 ] || [ "${LAST_OPUS_TURNS:-0}" -ge 100 ]; } 2>/dev/null; then
-    echo "[🛡️ SURVIVAL MODE (Parent ${LAST_OPUS_TURNS} turns · ${LAST_CTX_TOK} tokens/turn)]: แชทสะสมรอบสูงมากแล้ว ให้ delegate งานให้ fresh subagent ตอบกระชับ และอัปเดต TASK_STATE.md ทุกรอบ"
-  elif [ "$SAME_SESSION" -eq 1 ] && { [ "${LAST_CTX_TOK:-0}" -ge 85000 ] || [ "${LAST_OPUS_TURNS:-0}" -ge 75 ]; } 2>/dev/null; then
+  if [ "$SAME_SESSION" -eq 1 ] && { [ "${LAST_CTX_TOK:-0}" -ge 110000 ] || [ "${LAST_OPUS_TURNS:-0}" -ge 90 ]; } 2>/dev/null; then
+    echo "[🛡️ SURVIVAL MODE (Parent ${LAST_OPUS_TURNS} turns · ${LAST_CTX_TOK} tokens/turn)]: แชทสะสมรอบสูงมากแล้ว ให้ delegate งานให้ fresh subagent (model=sonnet) ตอบกระชับ และอัปเดต TASK_STATE.md ทุกรอบ"
+  elif [ "$SAME_SESSION" -eq 1 ] && { [ "${LAST_CTX_TOK:-0}" -ge 85000 ] || [ "${LAST_OPUS_TURNS:-0}" -ge 65 ]; } 2>/dev/null; then
     echo "[🚨 AUTO-HANDOFF NUDGE (Parent ${LAST_OPUS_TURNS} turns · ${LAST_CTX_TOK} tokens/turn)]: แชทสะสมรอบสูงแล้ว ท้ายคำตอบให้สรุป TASK_STATE.md (<=2,500B) พร้อมแนะนำสั้นๆ ให้ /clear + 'ทำต่อ'"
+  elif [ "$SAME_SESSION" -eq 1 ] && [ "${LAST_OPUS_TURNS:-0}" -ge 40 ] 2>/dev/null; then
+    echo "[⚡ SUBAGENT OFFLOAD NUDGE (Parent ${LAST_OPUS_TURNS} turns)]: หากงานรอบนี้แก้ >= 6 ไฟล์หรือมีหลายแทร็กอิสระ ให้แตก Agent(model=sonnet) ช่วยทำ/รัน verify เพื่อประหยัดโควต้า Opus"
   fi
 fi
 exit 0

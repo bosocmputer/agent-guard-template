@@ -316,6 +316,29 @@ assert_exit "Git worktree audit-session-proof resolves main repo pitfalls (2/30)
 git -C "$TMP_WT_MAIN" worktree remove --force "$TMP_WT_LINK" >/dev/null 2>&1 || true
 rm -rf "$TMP_WT_MAIN" "$TMP_WT_LINK" "$TMP_WT_HOME"
 
+# 9.7 Tuned guards: --no-sync-state read-only audit, 40t Subagent Offload Nudge (Claude & Antigravity), and sqlite/db deny rules
+TMP_TUNE_DIR="$(mktemp -d /tmp/agt-tune-XXXXXX)"
+TMP_TUNE_HOME="$(mktemp -d /tmp/agt-tunehome-XXXXXX)"
+mkdir -p "$TMP_TUNE_DIR/.claude/hooks/lib"
+cp "$ROOT_DIR/.claude/hooks/telemetry-tracker.sh" "$TMP_TUNE_DIR/.claude/hooks/"
+cp "$ROOT_DIR/.claude/hooks/audit-session-proof.sh" "$TMP_TUNE_DIR/.claude/hooks/"
+cp "$ROOT_DIR/.claude/hooks/lib/guard_helpers.py" "$TMP_TUNE_DIR/.claude/hooks/lib/"
+printf 'ORIGINAL_TASK_STATE\n' > "$TMP_TUNE_DIR/TASK_STATE.md"
+NO_SYNC_OUT=$(HOME="$TMP_TUNE_HOME" bash "$TMP_TUNE_DIR/.claude/hooks/audit-session-proof.sh" --brief --no-sync-state "$TMP_TUNE_DIR" 2>/dev/null || true)
+[ "$(cat "$TMP_TUNE_DIR/TASK_STATE.md")" = "ORIGINAL_TASK_STATE" ] && echo "$NO_SYNC_OUT" | grep -q "read-only (skipped)" && RC_NOSYNC=0 || RC_NOSYNC=1
+printf '{"sessionId":"aaaaaaaa","opusTurns":42,"lastCacheTokens":30000}\n' > "$TMP_TUNE_DIR/.claude/.telemetry.json"
+CL_40_OUT=$(HOME="$TMP_TUNE_HOME" bash "$TMP_TUNE_DIR/.claude/hooks/telemetry-tracker.sh" --hook-stdin prompt <<< '{"session_id":"aaaaaaaa-1111-2222-3333-444444444444","prompt":"ทำต่อ"}' 2>/dev/null || true)
+echo "$CL_40_OUT" | grep -q "SUBAGENT OFFLOAD NUDGE" && RC_CL40=0 || RC_CL40=1
+printf '{"sessionId":"bbbbbbbb","opusTurns":45,"lastCacheTokens":30000}\n' > "$TMP_TUNE_DIR/.claude/.telemetry.json"
+AG_40_OUT=$(HOME="$TMP_TUNE_HOME" bash "$TMP_TUNE_DIR/.claude/hooks/telemetry-tracker.sh" --hook-stdin prompt <<< '{"conversationId":"bbbbbbbb-1111-2222-3333-444444444444","prompt":"ทำต่อ"}' 2>/dev/null || true)
+echo "$AG_40_OUT" | grep -q "SUBAGENT OFFLOAD NUDGE" && RC_AG40=0 || RC_AG40=1
+grep -q '"Read(./\*\*/\*\.sqlite)"' "$ROOT_DIR/.claude/settings.json" && grep -q '"Write(./\*\*/\*\.db)"' "$ROOT_DIR/.claude/settings.json" && RC_SQLITE_DENY=0 || RC_SQLITE_DENY=1
+assert_exit "audit-session-proof --brief --no-sync-state leaves TASK_STATE.md untouched" 0 "$RC_NOSYNC"
+assert_exit "Claude prompt hook emits SUBAGENT OFFLOAD NUDGE at >=40 turns" 0 "$RC_CL40"
+assert_exit "Antigravity prompt hook emits SUBAGENT OFFLOAD NUDGE at >=40 turns" 0 "$RC_AG40"
+assert_exit "settings.json denies *.sqlite and *.db reads/writes" 0 "$RC_SQLITE_DENY"
+rm -rf "$TMP_TUNE_DIR" "$TMP_TUNE_HOME"
+
 # 10. Python Helper Unit Tests + Audit & Release Summary scripts must execute cleanly (exit 0)
 HAD_ROOT_TS=0
 [ -f "$ROOT_DIR/TASK_STATE.md" ] && HAD_ROOT_TS=1

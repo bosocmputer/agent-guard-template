@@ -18,13 +18,14 @@ These non-negotiable guardrails apply to **every repository** (including repos w
 4. **Compact Cross-Engine Memory (`TASK_STATE.md` & `project-pitfalls.md`):**
    - **`TASK_STATE.md` (above `## 🔄 Auto-Synced Git & Session State`):** Replace current status in place; keep **`<= 20 lines` AND `<= 2,500 bytes`** (older entries auto-archive to `.claude/.task-state-archive.md`).
    - **`.claude/rules/project-pitfalls.md`:** Strictly **1 concise line (`<= 180 chars`) per rule**, max 30 rules and **`<= 4,500 bytes`** total.
-5. **Auto-Handoff Nudge (`75t` / `85k`) & Survival Mode (`100t` / `110k`):**
-   - At `75–99` parent turns (or `>= 85k` tokens): update `TASK_STATE.md` and suggest `/compact` (Antigravity) / `/clear` (Claude Code) or starting a new chat + `"ทำต่อ"` in 1 line.
-   - At `>= 100` parent turns (or `>= 110k` tokens): switch to thin-dispatcher mode, delegating edits/log tracing to fresh subagents and syncing `TASK_STATE.md` every turn.
+5. **Subagent Offload (`40t`), Auto-Handoff (`65t` / `85k`) & Survival Mode (`90t` / `110k`):**
+   - At `>= 40` parent turns: offload multi-file (`>= 6` files) or heavy verification tracks to native subagents (`model="sonnet"` on Claude Code; `flash`/`inherit` on Antigravity).
+   - At `65–89` parent turns (or `>= 85k` tokens): update `TASK_STATE.md` and suggest `/compact` (Antigravity) / `/clear` (Claude Code) or starting a new chat + `"ทำต่อ"` in 1 line.
+   - At `>= 90` parent turns (or `>= 110k` tokens): switch to thin-dispatcher mode, delegating edits/log tracing to fresh subagents and syncing `TASK_STATE.md` every turn.
 6. **Zero-Token Production Safety Gates (`validate-bash.sh` & `protect-sensitive-files.sh`):**
    - Never read, print, edit, or commit `.env*` (root or subfolders), `*.key`, `*.pem`, `*.sqlite`, `*.db`, or host credentials (`~/.ssh`, `~/.aws`, `~/.kube`).
    - Never `git push` commits containing new SQL migrations (`migrations/*.sql`) to `main`/`master` until applied on Production DB (`MIGRATION_PROD_VERIFIED=1` or `RELEASE_APPROVED=1`; `uat`/preview branches unaffected).
    - Never stage/commit local template files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `TASK_STATE.md`, `.claude/.telemetry.json`) into consumer repos (`ALLOW_TEMPLATE_COMMIT=1` to override).
    - Never pass tokens/passwords via `docker login -p/--password`, `echo $(gh auth token)`, or `ssh` positional args — always pipe via `--password-stdin`.
 7. **Mandatory Session Proof Footer (Multi-File / Feature / Deploy Tasks):**
-   - At the end of every feature, bug-fix, multi-file edit, or deploy task (skip only on pure Q&A or trivial 1–2 line edits), **MUST** run `bash .claude/hooks/audit-session-proof.sh --brief` and **append its exact 4-line `### 📊 ผลชี้วัด Agent Guard Template` block verbatim at the bottom of the final response** (right after `### ⏭️ ขั้นตอนถัดไป (Next Steps)`).
+   - At the end of every feature, bug-fix, multi-file edit, or deploy task (skip only on pure Q&A or trivial 1–2 line edits), **MUST** run `bash .claude/hooks/audit-session-proof.sh --brief` (add `--no-sync-state` when `TASK_STATE.md` must stay untouched) and **append its exact 4-line `### 📊 ผลชี้วัด Agent Guard Template` block verbatim at the bottom of the final response** (right after `### ⏭️ ขั้นตอนถัดไป (Next Steps)`).

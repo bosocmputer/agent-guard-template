@@ -9,7 +9,7 @@
 > **Agent Guard Template (v3 — Slim Production Safety & Memory Harness)** is a lightweight, zero-dependency **Safety, Circuit-Breaker & Cross-Engine Memory Harness** for **Claude Code** and **Antigravity IDE** (Single Source of Truth in `.claude/`).
 > - **Built for Native Subagents (Zero Duplication):** Modern Claude Code & Antigravity IDEs already orchestrate native subagents natively. v3 removes redundant custom agent definitions and heavy 3D HUD/telemetry bloat (`-6,642 lines` / `-74%` `CLAUDE.md` size) and focuses purely on what IDEs still don't enforce for you.
 > - **0-Token OS, Git & Production Safety Shields:** Deterministic Bash/Python hooks (`24ms` Read Fast-Path) block nested `.env*`/credential reads, `git reset --hard`, `git push` of unapplied SQL migrations to `main`, accidental template-file commits, CLI token leaks, unapproved deps, test-tampering during bug fixes, and stuck read/test loops (`exit 2`).
-> - **Zero-Prompt Cross-Engine Handoff & Pitfall Memory:** Auto-syncs git/session state into `TASK_STATE.md` (with stale-Objective detection & 100t/120t Survival Mode), tracks 5-hour rolling burn across both Claude Code & Antigravity, and distills project-specific lessons into `.claude/rules/project-pitfalls.md`.
+> - **Zero-Prompt Cross-Engine Handoff & Pitfall Memory:** Auto-syncs git/session state into `TASK_STATE.md` (with stale-Objective auto-refresh, `--no-sync-state` read-only audit mode, `40t` Subagent Offload Nudge, `65t/85k` Auto-Handoff, and `90t/110k` Survival Mode), tracks per-project vs. machine-wide 5-hour rolling burn across Claude Code & Antigravity, and distills project-specific lessons into `.claude/rules/project-pitfalls.md`.
 
 **🇹🇭 ระบบเกราะป้องกันความปลอดภัยและหน่วยความจำข้ามค่ายสำหรับ AI Coding Agent (`v3 — Slim Safety & Memory Harness`) รองรับทั้ง `Claude Code` และ `Antigravity IDE` — ปล่อยให้แต่ละค่ายใช้ Native Subagents ได้เต็มที่ แล้วโฟกัสเฉพาะสิ่งที่ค่ายยังทำให้ไม่ได้: 0-Token Security/Production Gates, ตัวตัดลูปกันเผาโควต้า, ส่งต่องานข้ามค่าย (`TASK_STATE.md`) และความจำระยะยาวเฉพาะโปรเจกต์ (`project-pitfalls.md`)**
 
@@ -29,7 +29,7 @@
 | **ขนาดไฟล์กฎหลัก `CLAUDE.md` (โหลดทุกรอบ)** | `17.4 KB` (v2) | **`4.4 KB`** (v3 Slim) | 🪶 **เล็กลง 74%** |
 | **ขนาด `telemetry-tracker.sh` + `.telemetry.json`** | `88 KB` (`1,560` บรรทัด) / `325 KB` | **`11.5 KB`** (`228` บรรทัด) / **`< 1 KB`** | 🧹 **ตัดโค้ดส่วนเกิน 87%** |
 | **ความหน่วงของ Read Hook (`PreToolUse:Read`) ต่อครั้ง** | `0.211s` (`211ms` บูต Python ทุกครั้ง) | **`0.024s`** (`24ms` Zero-Python Fast-Path) | 🚀 **เร็วขึ้น 8.8× (-89%)** |
-| **ชุดทดสอบอัตโนมัติ (`tests/test-hooks.sh` + Python `unittest`)** | `33 เคส` | **`52 / 52 ผ่าน (0 failed)`** *(รวม 5 unit tests ของ `guard_helpers.py` + 4 เคส Antigravity telemetry)* | ✅ **ผ่านครบ** |
+| **ชุดทดสอบอัตโนมัติ (`tests/test-hooks.sh` + Python `unittest`)** | `33 เคส` | **`58 / 58 ผ่าน (0 failed)`** *(รวม 6 unit tests ของ `guard_helpers.py`, `--no-sync-state`, `40t` Offload Nudge, `*.sqlite`/`*.db` deny และ 5 เคส Antigravity telemetry)* | ✅ **ผ่านครบ** |
 
 ---
 
@@ -147,14 +147,14 @@ project-root/
         ├── protect-sensitive-files.sh          # บล็อกการแก้ .env/.key, lockfiles & บล็อกการแอบแก้ไฟล์เทสต์เดิมขณะซ่อมบั๊ก
         ├── loop-circuit-breaker.sh             # ตัดวงจรเมื่อรันคำสั่งเทสต์/บิลด์ซ้ำเกิน 3 ครั้ง หรืออ่าน/ค้นโค้ดวนเกิน 14 ครั้งโดยไม่แก้ไฟล์ (Sticky + แยกตาม Actor)
         ├── post-edit-format.sh                 # จัด Format อัตโนมัติ + บันทึก Checkpoint + ล้างตัวนับลูปเฉพาะ Actor เมื่อแก้โค้ดจริง
-        ├── telemetry-tracker.sh                # Slim ~220 บรรทัด: Read Secret Guard + Zero-Python Fast-Path (~24ms) + state <1KB + คง agSessions & auto-resolve Antigravity transcript + Engine-Aware Nudge/Survival Mode
-        ├── audit-session-proof.sh              # สแกน .jsonl (ทั้ง Claude Code & Antigravity) วัด Context จริง (input_tokens + cache_read_tokens), 5hr Burn, Hooks, Stale Objective และเตือนแยกตามค่าย (/compact vs /clear)
+        ├── telemetry-tracker.sh                # Slim ~230 บรรทัด: Read Secret Guard + Zero-Python Fast-Path (~24ms) + state <1KB + คง agSessions & auto-resolve Antigravity transcript + Subagent Offload Nudge (40t) & Engine-Aware Auto-Handoff/Survival Mode (65t/85k, 90t/110k)
+        ├── audit-session-proof.sh              # สแกน .jsonl (ทั้ง Claude Code & Antigravity) วัด Context จริง (input_tokens + cache_read_tokens), แยก Per-Project vs Machine 5hr Burn, รองรับ --no-sync-state (read-only), Hooks, Stale Objective และเตือนแยกตามค่าย (/compact vs /clear)
         ├── release-summary.sh                  # สร้างโพยสรุปงาน / PR Changelog อัตโนมัติแบบ 0-Token จาก git log
         └── install-skill.sh                    # ดึง Skill เสริมเฉพาะทางลง .claude/skills/ แบบ Sparse Checkout
 
 tests/
-├── test-hooks.sh                               # ชุดทดสอบ Regression 52 เคส (Bash Hooks + Security + Migration + Template-Commit + Read Fast-Path + Antigravity Telemetry)
-└── test_guard_helpers.py                       # Python unittest 5 เคสสำหรับ .claude/hooks/lib/guard_helpers.py
+├── test-hooks.sh                               # ชุดทดสอบ Regression 58 เคส (Bash Hooks + Security + *.sqlite/*.db Deny + Migration + Template-Commit + Read Fast-Path + 40t Offload Nudge + --no-sync-state + Antigravity Telemetry)
+└── test_guard_helpers.py                       # Python unittest 6 เคสสำหรับ .claude/hooks/lib/guard_helpers.py
 ```
 
 ---
@@ -209,13 +209,16 @@ AI จะสกัดบทเรียนสั้นๆ บรรทัดเ�
    - **รอบทำงานคำสั่งนี้:** หน้าต่างหลัก `4` รอบ (ทำตรงไม่แตก Subagent เกินจำเป็น) *(สะสมทั้งแชท: หลัก 18 รอบ · Subagents 2 ตัว)*
    - **Hooks ที่ทำงานในคำสั่งนี้:** สแกนไฟล์ `5` ครั้ง | แก้ไฟล์+Checkpoint `7` ครั้ง | รันเทสต์ `1` ครั้ง | บล็อกผิดกฎ `0` ครั้ง | 2-Strike: `0/3` *(สะสมทั้งโปรเจกต์: สแกน 63, แก้ 71, เทสต์ 13)*
    - **ความจำ & ส่งต่องาน:** Pitfalls `7/30` (รอบนี้ไม่มีเพิ่มใหม่) | `TASK_STATE.md`: ✅ ซิงก์อัตโนมัติ (`main@2224d4d`)
-   - **⚡ Harness Tripwires (Layer 6 SLA):** ✅ `ปกติ (No Behavioral Drift)` — รอบคำสั่ง `4/20` · สะสมหน้าต่างหลัก `18/80` · Context `42,000/150,000 tokens`
+   - **⚡ Harness Tripwires (Layer 6 SLA):** ✅ `ปกติ (No Behavioral Drift)` — รอบคำสั่ง `4/25` · สะสมหน้าต่างหลัก `18/65` · Context `42,000/110,000 tokens` · 5hr Burn: `ThisProj 18t+2s` | `All(proj) 18t+2s`
    ```
-   *(หากหน้าต่างหลักสะสมเกิน 80 รอบ, คำสั่งเดียวรันเกิน 20 รอบ, หรือ Context เกิน 150k tokens บรรทัด `⚡ Harness Tripwires` จะเปลี่ยนเป็นป้ายเตือน `⚠️ CONTEXT_WINDOW_BLOAT` / `🚨 CONTEXT_TOKEN_BLOAT` / `⚠️ TURN_BUDGET_EXCEEDED` พร้อมคำแนะนำที่ตรงตามค่ายที่ใช้จริง: **`/compact` หรือเปิดแชทใหม่** สำหรับ Antigravity IDE และ **`/clear`** สำหรับ Claude Code — โดยวัด Context จริงจาก `input_tokens + cache_read_tokens` ของทั้งสองค่ายและตัด metric `Offload %` กับป้าย model-routing เก่าออกแล้วใน v3)*
+   *(รองรับ `--no-sync-state` / `NO_SYNC_TASK_STATE=1` เมื่อต้องการรันแบบ Read-Only โดยไม่เขียนทับ `TASK_STATE.md` — หากหน้าต่างหลักสะสม `>= 65` รอบ (`CONTEXT_WINDOW_BLOAT`), คำสั่งเดียวรันเกิน `25` รอบ (`35` รอบเมื่อมี Subagent/แก้ `>= 8` ไฟล์), 5hr Burn เฉพาะโปรเจกต์นี้ `>= 250` รอบ (`TOKEN_BURST_WARNING`), หรือ Context สะสม `>= 85k` (`CONTEXT_TOKEN_HIGH`) / `>= 110k` (`CONTEXT_TOKEN_BLOAT`) บรรทัด `⚡ Harness Tripwires` จะขึ้นป้ายเตือนพร้อมคำแนะนำแยกตามค่ายที่ใช้จริง: **`/compact` หรือเปิดแชทใหม่** สำหรับ Antigravity IDE และ **`/clear`** สำหรับ Claude Code)*
 
 ### 6. ส่งต่องานข้ามค่ายเมื่อโควต้าตัดกลางอากาศ & กันความจำเสื่อมตอนย่อแชทอัตโนมัติ (`Zero-Prompt Resume + PreCompact Continuity Ledger`)
 คุณสามารถสลับไปมาระหว่าง **Claude Code ⇄ Antigravity IDE** ได้ทันทีแม้ในจังหวะที่โควต้า 5 ชั่วโมงตัดกลางอากาศ (`You've hit your 5-hour limit`) โดย**แค่เปิดแชทใหม่แล้วพิมพ์สั้นๆ ว่า `"ทำต่อ"` หรือ `"ลุยต่อ"` คำเดียว**:
-* **ชั้นที่ 1 (สรุปงานอัตโนมัติ + 0-Token Auto-Trim & Archive + Engine-Aware Survival Mode):** AI อัปเดตสถานะปัจจุบันไว้ด้านบนของ `TASK_STATE.md` (`<= 20 บรรทัด` และ `<= 2,500 bytes`) หากไฟล์เกิน `2,800 bytes` สคริปต์ `audit-session-proof.sh` จะเก็บเฉพาะสถานะล่าสุดและย้ายประวัติ deploy เก่าลง `.claude/.task-state-archive.md` อัตโนมัติแบบ `0-Token` เมื่อหน้าต่างหลักสะสม `100–119 รอบ` หรือ `>= 130k tokens` จะยิง **Auto-Handoff Nudge** แบบกระชับ (แนะนำ `/compact` หรือเปิดแชทใหม่บน Antigravity / `/clear` บน Claude Code) และหากทำต่อจนถึง **`>= 120 รอบ` หรือ `>= 150k tokens`** ระบบจะสลับเป็น **Survival Mode (Ultra-Thin Dispatcher)** โยนแม้แต่งานแก้ 1–2 ไฟล์ให้ Subagent ใหม่ทำแทนโดยไม่บ่นซ้ำ เพื่อประคองโควต้าให้ไปต่อได้ยาวๆ
+* **ชั้นที่ 1 (สรุปงานอัตโนมัติ + 0-Token Auto-Trim & Archive + 3-Stage Quota Guard):** AI อัปเดตสถานะปัจจุบันไว้ด้านบนของ `TASK_STATE.md` (`<= 20 บรรทัด` และ `<= 2,500 bytes`) หากไฟล์เกิน `2,800 bytes` สคริปต์ `audit-session-proof.sh` จะเก็บเฉพาะสถานะล่าสุดและย้ายประวัติ deploy เก่าลง `.claude/.task-state-archive.md` อัตโนมัติแบบ `0-Token` พร้อมระบบเตือน 3 ระดับใน `telemetry-tracker.sh`:
+  1. **`>= 40 รอบ` (`SUBAGENT OFFLOAD NUDGE`):** เตือนให้กระจายงานแก้ `>= 6` ไฟล์หรือชุดรันเทสต์/บิลด์ไป Subagent (`sonnet`/`flash`) ก่อนหน้าต่างหลักบวม
+  2. **`65–89 รอบ` หรือ `>= 85k tokens` (`AUTO-HANDOFF NUDGE`):** แนะนำสรุป `TASK_STATE.md` และย่อ/เริ่มแชทใหม่ (`/compact` บน Antigravity หรือ `/clear` บน Claude Code)
+  3. **`>= 90 รอบ` หรือ `>= 110k tokens` (`SURVIVAL MODE`):** สลับเป็น Ultra-Thin Dispatcher โยนงานแก้โค้ด/ไล่ล็อกให้ Subagent สดทำแทนเพื่อประคองโควต้าให้ไปต่อได้ยาวๆ
 * **ชั้นที่ 2 (แกะรอยงานที่โดนตัดกลางคันแบบ `0-Token` ใน `auto-resume.sh` & `audit-session-proof.sh`):** ทันทีที่คุณเปิดแชทใหม่ (`SessionStart`) สคริปต์จะไปอ่านท้ายไฟล์ `.jsonl` ของแชทล่าสุดที่เพิ่งดับไป ดึง **`Last User Prompt`** (โจทย์ที่คุณสั่งไว้), **`Last Agent Summary`** (สิ่งที่ตัวแม่ทำเสร็จไปแล้วก่อนดับ), และ **`Last Dispatched Subagent Task`** (คำสั่งที่ส่งให้ลูกน้องทำค้างไว้ก่อนโควต้าตัด) มาเขียนต่อท้าย `TASK_STATE.md` พร้อมกิ่งและ 5 คอมมิตล่าสุดให้อัตโนมัติ!
 * **ชั้นที่ 3 (`PreCompact` Continuity Hook):** ก่อนที่ระบบจะสั่งย่อหน้าต่างความจำอัตโนมัติ (`/compact` หรือ Auto-Compaction) `auto-resume.sh --pre-compact` จะบังคับซิงก์ `TASK_STATE.md` ล่าสุดและฉีดเตือนให้ AI ยึด `TASK_STATE.md` + `project-pitfalls.md` เป็นหลักหลังย่อความจำ ป้องกันอาการความจำเสื่อมกลางแชท (`Post-Compaction Amnesia`)
 

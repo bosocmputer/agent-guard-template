@@ -5,11 +5,17 @@ set -euo pipefail
 
 SCRIPT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 BRIEF_MODE="0"
+SYNC_STATE="${SYNC_TASK_STATE:-1}"
+[ "${NO_SYNC_TASK_STATE:-0}" = "1" ] && SYNC_STATE="0"
 TARGET_ARG=""
 
 for arg in "$@"; do
   if [ "$arg" = "--brief" ] || [ "$arg" = "-b" ]; then
     BRIEF_MODE="1"
+  elif [ "$arg" = "--no-sync-state" ] || [ "$arg" = "--read-only" ]; then
+    SYNC_STATE="0"
+  elif [ "$arg" = "--sync-state" ]; then
+    SYNC_STATE="1"
   else
     TARGET_ARG="$arg"
   fi
@@ -17,12 +23,13 @@ done
 
 PROJECT_ROOT="${TARGET_ARG:-$(git --no-optional-locks rev-parse --show-toplevel 2>/dev/null || echo "$SCRIPT_ROOT")}"
 
-python3 - "$PROJECT_ROOT" "$BRIEF_MODE" <<'PYEOF'
+python3 - "$PROJECT_ROOT" "$BRIEF_MODE" "$SYNC_STATE" <<'PYEOF'
 import sys, os, re, glob, json, time, subprocess
 from datetime import datetime
 
 root_dir = os.path.realpath(sys.argv[1])
 brief_mode = sys.argv[2] == "1"
+sync_state_enabled = (len(sys.argv) <= 3) or (sys.argv[3] == "1")
 main_root = root_dir
 try:
     g_common = subprocess.check_output(["git", "--no-optional-locks", "rev-parse", "--git-common-dir"], cwd=root_dir, stderr=subprocess.DEVNULL, timeout=1.5).decode("utf-8", errors="ignore").strip()
@@ -985,14 +992,15 @@ def sync_task_state(r_dir):
     suffix = " trimmed" if trimmed_archived else ""
     return f"`{branch}@{head_sha}{suffix}`" if head_sha else "`synced`"
 
-ts_badge = sync_task_state(root_dir)
+ts_badge = sync_task_state(root_dir) if sync_state_enabled else "`read-only (skipped)`"
 pf_info = scan_pitfalls(guard_root)
+ts_status_txt = f"⏭️ ข้ามการเขียน ({ts_badge})" if not sync_state_enabled else f"✅ ซิงก์อัตโนมัติ ({ts_badge})"
 if pf_info["added_recent"]:
-    pf_brief_line = f"- **ความจำ & ส่งต่องาน:** Pitfalls `{pf_info['count']}/30` (**สกัดใหม่:** {pf_info['added_recent'][-1]}) | `TASK_STATE.md`: ✅ ซิงก์อัตโนมัติ ({ts_badge})"
+    pf_brief_line = f"- **ความจำ & ส่งต่องาน:** Pitfalls `{pf_info['count']}/30` (**สกัดใหม่:** {pf_info['added_recent'][-1]}) | `TASK_STATE.md`: {ts_status_txt}"
 elif pf_info["latest"]:
-    pf_brief_line = f"- **ความจำ & ส่งต่องาน:** Pitfalls `{pf_info['count']}/30` (ล่าสุด: {pf_info['latest']}) | `TASK_STATE.md`: ✅ ซิงก์อัตโนมัติ ({ts_badge})"
+    pf_brief_line = f"- **ความจำ & ส่งต่องาน:** Pitfalls `{pf_info['count']}/30` (ล่าสุด: {pf_info['latest']}) | `TASK_STATE.md`: {ts_status_txt}"
 else:
-    pf_brief_line = f"- **ความจำ & ส่งต่องาน:** Pitfalls `0/30` ข้อ | `TASK_STATE.md`: ✅ ซิงก์อัตโนมัติ ({ts_badge})"
+    pf_brief_line = f"- **ความจำ & ส่งต่องาน:** Pitfalls `0/30` ข้อ | `TASK_STATE.md`: {ts_status_txt}"
 
 if brief_mode:
     if not all_sessions:
@@ -1098,9 +1106,9 @@ if brief_mode:
 
     if is_new_pf and (pf_info["added_recent"] or pf_info["latest"]):
         new_rule_str = pf_info["added_recent"][-1] if pf_info["added_recent"] else pf_info["latest"]
-        pf_cmd_line = f"- **ความจำ & ส่งต่องาน:** Pitfalls `{pf_info['count']}/30` (**สกัดใหม่รอบนี้:** {new_rule_str}) | `TASK_STATE.md`: ✅ ซิงก์อัตโนมัติ ({ts_badge})"
+        pf_cmd_line = f"- **ความจำ & ส่งต่องาน:** Pitfalls `{pf_info['count']}/30` (**สกัดใหม่รอบนี้:** {new_rule_str}) | `TASK_STATE.md`: {ts_status_txt}"
     else:
-        pf_cmd_line = f"- **ความจำ & ส่งต่องาน:** Pitfalls `{pf_info['count']}/30` (รอบนี้ไม่มีเพิ่มใหม่) | `TASK_STATE.md`: ✅ ซิงก์อัตโนมัติ ({ts_badge})"
+        pf_cmd_line = f"- **ความจำ & ส่งต่องาน:** Pitfalls `{pf_info['count']}/30` (รอบนี้ไม่มีเพิ่มใหม่) | `TASK_STATE.md`: {ts_status_txt}"
 
     # บันทึก Baseline ปัจจุบันลง .telemetry.json สำหรับเปรียบเทียบในคำสั่งถัดไป
     if os.path.isfile(t_file) and last_ab.get("sig") != state_sig:
@@ -1147,10 +1155,13 @@ if brief_mode:
     print(f"- **Hooks ที่ทำงานในคำสั่งนี้:** สแกนไฟล์ `{d_reads}` ครั้ง | แก้ไฟล์+Checkpoint `{d_edits}` ครั้ง | รันเทสต์ `{d_tests}` ครั้ง | บล็อกผิดกฎ `{d_blocks}` ครั้ง | 2-Strike: `{strike_str}`{worktree_hook_note} *(สะสมทั้งโปรเจกต์: สแกน {tot_reads}, แก้ {tot_edits}, เทสต์ {tot_tests})*")
     print(pf_cmd_line)
 
-    # คำนวณอัตราเผาโควต้า 5 ชั่วโมงล่าสุดข้ามทุกโปรเจกต์ในเครื่อง (Cross-Project 5-Hour Rolling Window)
+    # คำนวณอัตราเผาโควต้า 5 ชั่วโมงล่าสุดแยกโปรเจกต์นี้ vs รวมทั้งเครื่อง (ลด alert fatigue เมื่อเปิดหลายโปรเจกต์)
     burn_5hr_parent = 0
     burn_5hr_sub = 0
+    proj_5hr_parent = 0
+    proj_5hr_sub = 0
     burn_5hr_projs = set()
+    cur_proj_slug = os.path.basename(proj_dir)
     try:
         from datetime import timezone
         cutoff_5hr = time.time() - (5 * 3600)
@@ -1161,6 +1172,7 @@ if brief_mode:
                 p_path = os.path.join(all_proj_root, p_slug)
                 if not os.path.isdir(p_path):
                     continue
+                is_this_proj = (p_slug == cur_proj_slug)
                 short_p = p_slug.split("-")[-1] if "-" in p_slug else p_slug
                 for jf_cand in glob.glob(os.path.join(p_path, "*.jsonl")):
                     if os.path.getmtime(jf_cand) < cutoff_5hr:
@@ -1177,6 +1189,8 @@ if brief_mode:
                                 if m_id_b and m_id_b.group(1) not in seen_p_ids:
                                     seen_p_ids.add(m_id_b.group(1))
                                     burn_5hr_parent += 1
+                                    if is_this_proj:
+                                        proj_5hr_parent += 1
                                     burn_5hr_projs.add(short_p)
                     sub_d = os.path.join(os.path.splitext(jf_cand)[0], "subagents")
                     if os.path.isdir(sub_d):
@@ -1191,6 +1205,8 @@ if brief_mode:
                                         if m_id_sb and m_id_sb.group(1) not in seen_s_ids:
                                             seen_s_ids.add(m_id_sb.group(1))
                                             burn_5hr_sub += 1
+                                            if is_this_proj:
+                                                proj_5hr_sub += 1
                                             burn_5hr_projs.add(short_p)
         # Also include Antigravity transcripts in the 5-hour rolling window
         try:
@@ -1215,10 +1231,10 @@ if brief_mode:
     turn_ceiling = 35 if (cmd_sub_tot > 0 or d_edits >= 8) else 25
     if cmd_opus > turn_ceiling:
         tripwires.append(f"⚠️ `TURN_BUDGET_EXCEEDED` (หน้าต่างหลักรัน {cmd_opus} รอบ > เพดาน {turn_ceiling} รอบ/คำสั่ง)")
-    if cmd_sub_toks >= 6000000 or burn_5hr_parent >= 300:
+    if cmd_sub_toks >= 6000000 or proj_5hr_parent >= 250:
         burst_parts = []
-        if burn_5hr_parent >= 300:
-            burst_parts.append(f"5 ชม. ล่าสุดรันหน้าต่างหลักรวม {burn_5hr_parent} รอบ")
+        if proj_5hr_parent >= 250:
+            burst_parts.append(f"โปรเจกต์นี้ 5 ชม. รันหน้าต่างหลัก {proj_5hr_parent} รอบ")
         if cmd_sub_toks >= 6000000:
             burst_parts.append(f"Subagent รอบนี้ {cmd_sub_toks:,} tokens")
         tripwires.append(f"🔥 `TOKEN_BURST_WARNING` ({' / '.join(burst_parts)})")
@@ -1228,8 +1244,8 @@ if brief_mode:
         tripwires.append(f"🚨 `CONTEXT_TOKEN_BLOAT` (Context สะสม {last_cache_tok:,} tokens/รอบ >= 110k — โหมด Survival Mode หรือ{reset_cmd})")
     elif last_cache_tok >= 85000:
         tripwires.append(f"⚠️ `CONTEXT_TOKEN_HIGH` (Context สะสม {last_cache_tok:,} tokens/รอบ >= 85k — แนะนำ{reset_cmd}เมื่อจบขั้นนี้)")
-    elif acc["opus"] >= 100:
-        tripwires.append(f"🛡️ `SURVIVAL_MODE_ACTIVE` (หน้าต่างหลักสะสม {acc['opus']} รอบ >= 100 — ใช้โหมด Ultra-Thin Dispatcher โยนงานให้ Subagent สด หรือ{reset_cmd})")
+    elif acc["opus"] >= 90:
+        tripwires.append(f"🛡️ `SURVIVAL_MODE_ACTIVE` (หน้าต่างหลักสะสม {acc['opus']} รอบ >= 90 — ใช้โหมด Ultra-Thin Dispatcher โยนงานให้ Subagent สด หรือ{reset_cmd})")
     elif acc["opus"] >= 65:
         tripwires.append(f"⚠️ `CONTEXT_WINDOW_BLOAT` (หน้าต่างหลักสะสม {acc['opus']} รอบ — แนะนำ{reset_cmd}เมื่อจบขั้นนี้)")
     if d_blocks > 0:
@@ -1240,7 +1256,7 @@ if brief_mode:
     burn_note = ""
     if burn_5hr_parent > 0 or burn_5hr_sub > 0:
         projs_str = "+".join(sorted(burn_5hr_projs)) if burn_5hr_projs else "local"
-        burn_note = f" · 5hr Burn ({projs_str}): `Main {burn_5hr_parent}t + Sub {burn_5hr_sub}t`"
+        burn_note = f" · 5hr Burn: `ThisProj {proj_5hr_parent}t+{proj_5hr_sub}s` | `All({projs_str}) {burn_5hr_parent}t+{burn_5hr_sub}s`"
 
     if tripwires:
         print(f"- **⚡ Harness Tripwires (Layer 6 SLA):** {' | '.join(tripwires)}{burn_note}")
