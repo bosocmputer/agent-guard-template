@@ -143,21 +143,25 @@ PYEOF
 assert_exit "Oversized TASK_STATE.md trimmed <= 2800B and older entries archived" 0 "$TRIM_OK"
 rm -rf "$TMP_TRIM_DIR"
 
-# 8. Same-session Auto-Handoff Nudge (>= 75t / 85k) & Survival Mode (>= 100t / 110k) vs fresh session isolation
+# 8. Same-session Auto-Handoff Nudge (>= 65t / 110k) & Survival Mode (>= 90t / 150k) vs fresh session isolation
 TMP_NUDGE_DIR="$(mktemp -d /tmp/agt-nudge-XXXXXX)"
 mkdir -p "$TMP_NUDGE_DIR/.claude/hooks"
 cp "$ROOT_DIR/.claude/hooks/telemetry-tracker.sh" "$TMP_NUDGE_DIR/.claude/hooks/"
-printf '{"sessionProof":{"sessionId":"abcd1234","opusTurns":80,"lastCacheTokens":90000},"events":[]}\n' > "$TMP_NUDGE_DIR/.claude/.telemetry.json"
+printf '{"sessionProof":{"sessionId":"abcd1234","opusTurns":80,"lastCacheTokens":115000},"events":[]}\n' > "$TMP_NUDGE_DIR/.claude/.telemetry.json"
 NUDGE_SAME=$(bash "$TMP_NUDGE_DIR/.claude/hooks/telemetry-tracker.sh" --hook-stdin prompt <<< '{"session_id":"abcd1234-full","prompt":"ทำต่อ"}' 2>/dev/null || true)
 NUDGE_FRESH=$(bash "$TMP_NUDGE_DIR/.claude/hooks/telemetry-tracker.sh" --hook-stdin prompt <<< '{"session_id":"ffff9999-new","prompt":"ทำต่อ"}' 2>/dev/null || true)
-printf '{"sessionProof":{"sessionId":"abcd1234","opusTurns":105,"lastCacheTokens":90000},"events":[]}\n' > "$TMP_NUDGE_DIR/.claude/.telemetry.json"
+printf '{"sessionProof":{"sessionId":"abcd1234","opusTurns":105,"lastCacheTokens":115000},"events":[]}\n' > "$TMP_NUDGE_DIR/.claude/.telemetry.json"
 SURVIVAL_SAME=$(bash "$TMP_NUDGE_DIR/.claude/hooks/telemetry-tracker.sh" --hook-stdin prompt <<< '{"session_id":"abcd1234-full","prompt":"ทำต่อ"}' 2>/dev/null || true)
+printf '{"sessionProof":{"sessionId":"abcd1234","opusTurns":12,"lastCacheTokens":90000},"events":[]}\n' > "$TMP_NUDGE_DIR/.claude/.telemetry.json"
+NO_FALSE_90K=$(bash "$TMP_NUDGE_DIR/.claude/hooks/telemetry-tracker.sh" --hook-stdin prompt <<< '{"session_id":"abcd1234-full","prompt":"ทำต่อ"}' 2>/dev/null || true)
 echo "$NUDGE_SAME" | grep -q "AUTO-HANDOFF NUDGE" && RC_NUDGE_SAME=0 || RC_NUDGE_SAME=1
 echo "$NUDGE_FRESH" | grep -q "AUTO-HANDOFF NUDGE" && RC_NUDGE_FRESH=1 || RC_NUDGE_FRESH=0
 echo "$SURVIVAL_SAME" | grep -q "SURVIVAL MODE" && RC_SURVIVAL_SAME=0 || RC_SURVIVAL_SAME=1
-assert_exit "Emit AUTO-HANDOFF NUDGE when same session has 75-99 opusTurns / 85k-109k tokens" 0 "$RC_NUDGE_SAME"
+echo "$NO_FALSE_90K" | grep -qE "AUTO-HANDOFF|SURVIVAL MODE" && RC_NO_90K=1 || RC_NO_90K=0
+assert_exit "Emit AUTO-HANDOFF NUDGE when same session has 65-89 opusTurns / 110k-149k tokens" 0 "$RC_NUDGE_SAME"
 assert_exit "Do NOT emit stale AUTO-HANDOFF NUDGE on fresh /clear session" 0 "$RC_NUDGE_FRESH"
-assert_exit "Emit SURVIVAL MODE when same session has >=100 opusTurns without /clear" 0 "$RC_SURVIVAL_SAME"
+assert_exit "Emit SURVIVAL MODE when same session has >=90 opusTurns without /clear" 0 "$RC_SURVIVAL_SAME"
+assert_exit "Do NOT false-alarm AUTO-HANDOFF at 90k tokens (12 turns)" 0 "$RC_NO_90K"
 rm -rf "$TMP_NUDGE_DIR"
 
 # 9. Migration-Before-Main Push Gate: block pushing new SQL migration to main, allow uat & MIGRATION_PROD_VERIFIED=1
@@ -272,7 +276,7 @@ cat > "$TMP_AG_HOME/.gemini/antigravity/brain/$AG_UUID/.system_generated/logs/tr
 {"type":"USER_INPUT","source":"USER_EXPLICIT","content":"<USER_REQUEST>test prompt</USER_REQUEST>"}
 {"type":"PLANNER_RESPONSE","input_tokens":12000,"cache_read_tokens":148000,"output_tokens":500,"tool_calls":[{"name":"read_file","args":{"Path":"a.ts"}},{"name":"edit_file","args":{"Path":"a.ts"}},{"name":"write_file","args":{"Path":"b.ts"}},{"name":"run_command","args":{"CommandLine":"npm test && npm run build"}}]}
 JEOF
-printf '{"agSessions":{"prev-uuid":{"turns":5,"steps":10,"lastCacheTokens":1000}},"sessionProof":{"sessionId":"11111111","opusTurns":12,"lastCacheTokens":90000}}\n' > "$TMP_AG_DIR/.claude/.telemetry.json"
+printf '{"agSessions":{"prev-uuid":{"turns":5,"steps":10,"lastCacheTokens":1000}},"sessionProof":{"sessionId":"11111111","opusTurns":12,"lastCacheTokens":115000}}\n' > "$TMP_AG_DIR/.claude/.telemetry.json"
 AG_NUDGE_OUT=$(HOME="$TMP_AG_HOME" bash "$TMP_AG_DIR/.claude/hooks/telemetry-tracker.sh" --hook-stdin prompt <<< "{\"conversationId\":\"$AG_UUID\",\"prompt\":\"ทำต่อ\"}" 2>/dev/null || true)
 AG_PRESERVE_OK=$(python3 - "$TMP_AG_DIR/.claude/.telemetry.json" "$TMP_AG_HOME/.gemini/antigravity/brain/$AG_UUID/.system_generated/logs/transcript.jsonl" <<'PYEOF'
 import json, sys
@@ -282,15 +286,15 @@ print("0" if ok else "1")
 PYEOF
 )
 echo "$AG_NUDGE_OUT" | grep -q "AUTO-HANDOFF NUDGE" && echo "$AG_NUDGE_OUT" | grep -q "/compact" && ! echo "$AG_NUDGE_OUT" | grep -q "/clear" && RC_AG_NUDGE=0 || RC_AG_NUDGE=1
-printf '{"agSessions":{"prev-uuid":{"turns":5,"steps":10,"lastCacheTokens":1000}},"sessionProof":{"sessionId":"11111111","opusTurns":12,"lastCacheTokens":115000}}\n' > "$TMP_AG_DIR/.claude/.telemetry.json"
+printf '{"agSessions":{"prev-uuid":{"turns":5,"steps":10,"lastCacheTokens":1000}},"sessionProof":{"sessionId":"11111111","opusTurns":12,"lastCacheTokens":155000}}\n' > "$TMP_AG_DIR/.claude/.telemetry.json"
 AG_SURV_OUT=$(HOME="$TMP_AG_HOME" bash "$TMP_AG_DIR/.claude/hooks/telemetry-tracker.sh" --hook-stdin prompt <<< "{\"conversationId\":\"$AG_UUID\",\"prompt\":\"ทำต่อ\"}" 2>/dev/null || true)
 echo "$AG_SURV_OUT" | grep -q "SURVIVAL MODE" && echo "$AG_SURV_OUT" | grep -q "/compact" && ! echo "$AG_SURV_OUT" | grep -q "/clear" && RC_AG_SURV=0 || RC_AG_SURV=1
 AG_AUDIT_OUT=$(HOME="$TMP_AG_HOME" bash "$TMP_AG_DIR/.claude/hooks/audit-session-proof.sh" --brief "$TMP_AG_DIR" 2>/dev/null || true)
 echo "$AG_AUDIT_OUT" | grep -q "160,000" && echo "$AG_AUDIT_OUT" | grep -q "/compact" && ! echo "$AG_AUDIT_OUT" | grep -q "/clear" && RC_AG_AUDIT=0 || RC_AG_AUDIT=1
 echo "$AG_AUDIT_OUT" | grep -q 'สแกนไฟล์ `1`' && echo "$AG_AUDIT_OUT" | grep -q 'แก้ไฟล์+Checkpoint `2`' && echo "$AG_AUDIT_OUT" | grep -q 'รันเทสต์ `1`' && RC_AG_TOOLS=0 || RC_AG_TOOLS=1
 assert_exit "Antigravity telemetry preserves agSessions and auto-resolves transcript path" 0 "$AG_PRESERVE_OK"
-assert_exit "Antigravity prompt hook emits /compact AUTO-HANDOFF NUDGE at >=85k tokens (no /clear)" 0 "$RC_AG_NUDGE"
-assert_exit "Antigravity prompt hook emits /compact SURVIVAL MODE at >=110k tokens (no /clear)" 0 "$RC_AG_SURV"
+assert_exit "Antigravity prompt hook emits /compact AUTO-HANDOFF NUDGE at >=110k tokens (no /clear)" 0 "$RC_AG_NUDGE"
+assert_exit "Antigravity prompt hook emits /compact SURVIVAL MODE at >=150k tokens (no /clear)" 0 "$RC_AG_SURV"
 assert_exit "Antigravity audit-session-proof reports real 160,000 context tokens with /compact (no /clear)" 0 "$RC_AG_AUDIT"
 assert_exit "Antigravity audit-session-proof counts read_file/edit_file/write_file/run_command test calls" 0 "$RC_AG_TOOLS"
 rm -rf "$TMP_AG_DIR" "$TMP_AG_HOME"
@@ -338,6 +342,45 @@ assert_exit "Claude prompt hook emits SUBAGENT OFFLOAD NUDGE at >=40 turns" 0 "$
 assert_exit "Antigravity prompt hook emits SUBAGENT OFFLOAD NUDGE at >=40 turns" 0 "$RC_AG40"
 assert_exit "settings.json denies *.sqlite and *.db reads/writes" 0 "$RC_SQLITE_DENY"
 rm -rf "$TMP_TUNE_DIR" "$TMP_TUNE_HOME"
+
+# 9.8 Compact Hygiene: agSessions auto-prune (<=10) & Recent Commits truncation (<=140 chars) in TASK_STATE.md
+TMP_HYG_DIR="$(mktemp -d /tmp/agt-hyg-XXXXXX)"
+TMP_HYG_HOME="$(mktemp -d /tmp/agt-hyghome-XXXXXX)"
+git -C "$TMP_HYG_DIR" init -b main -q
+git -C "$TMP_HYG_DIR" config user.email "test@example.com" && git -C "$TMP_HYG_DIR" config user.name "Test"
+mkdir -p "$TMP_HYG_DIR/.claude/hooks/lib"
+cp "$ROOT_DIR/.claude/hooks/telemetry-tracker.sh" "$TMP_HYG_DIR/.claude/hooks/"
+cp "$ROOT_DIR/.claude/hooks/audit-session-proof.sh" "$TMP_HYG_DIR/.claude/hooks/"
+cp "$ROOT_DIR/.claude/hooks/lib/guard_helpers.py" "$TMP_HYG_DIR/.claude/hooks/lib/"
+LONG_SUBJ="999: รายละเอียดคอมมิตยาวมาก $(python3 -c 'print("ทดสอบภาษาไทยยาวๆ " * 25)')"
+echo "a" > "$TMP_HYG_DIR/a.txt" && git -C "$TMP_HYG_DIR" add a.txt && git -C "$TMP_HYG_DIR" commit -q -m "$LONG_SUBJ"
+HOME="$TMP_HYG_HOME" bash "$TMP_HYG_DIR/.claude/hooks/audit-session-proof.sh" --brief "$TMP_HYG_DIR" >/dev/null 2>&1 || true
+COMMIT_TRUNC_OK=$(python3 - "$TMP_HYG_DIR/TASK_STATE.md" <<'PYEOF'
+import re, sys
+txt = open(sys.argv[1], encoding="utf-8").read()
+m = re.search(r"- \*\*Recent Commits.*?\n\s+- \x60([^\x60]+)\x60", txt, re.S)
+ok = bool(m) and len(m.group(1)) <= 140 and m.group(1).endswith("...")
+print("0" if ok else "1")
+PYEOF
+)
+python3 - "$TMP_HYG_DIR/.claude/.telemetry.json" <<'PYEOF'
+import json, sys
+ag = {f"sess-{i:02d}": {"cid": f"sess-{i:02d}", "epoch": 1000 + i} for i in range(15)}
+ag["active-oldest"] = {"cid": "active-oldest", "epoch": 1}
+json.dump({"lastConversationId": "active-oldest", "agSessions": ag}, open(sys.argv[1], "w"))
+PYEOF
+HOME="$TMP_HYG_HOME" bash "$TMP_HYG_DIR/.claude/hooks/telemetry-tracker.sh" --hook-stdin prompt <<< '{"conversationId":"active-oldest","prompt":"ping"}' >/dev/null 2>&1 || true
+AG_PRUNE_OK=$(python3 - "$TMP_HYG_DIR/.claude/.telemetry.json" <<'PYEOF'
+import json, sys
+d = json.load(open(sys.argv[1], encoding="utf-8"))
+ag = d.get("agSessions", {})
+ok = (len(ag) <= 10) and ("active-oldest" in ag) and ("sess-14" in ag) and ("sess-00" not in ag)
+print("0" if ok else "1")
+PYEOF
+)
+assert_exit "audit-session-proof truncates long Recent Commits in TASK_STATE.md to <=140 chars" 0 "$COMMIT_TRUNC_OK"
+assert_exit "telemetry-tracker auto-prunes agSessions to <=10 while preserving active session" 0 "$AG_PRUNE_OK"
+rm -rf "$TMP_HYG_DIR" "$TMP_HYG_HOME"
 
 # 10. Python Helper Unit Tests + Audit & Release Summary scripts must execute cleanly (exit 0)
 HAD_ROOT_TS=0

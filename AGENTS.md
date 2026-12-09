@@ -21,8 +21,8 @@ Inspect root manifest files (including monorepo subfolders) to run the exact Tie
 - Use each engine's native subagents naturally — never pass `model="opus"` to a subagent:
   - **Claude Code (`Agent`):** use `model="sonnet"` for workers/verifiers (`haiku` for trivial lookups).
   - **Antigravity (`invoke_subagent`):** use `Model="flash"` for `research`/`browser`/light tasks, and `Model="inherit"` for heavy coding workers.
-- **Pre-Mapped Fast Path (Skip Explorers, Smart Sharding):** When target files/lines are already given in the prompt, skip explorer subagents. Delegate **`2–4` parallel worker subagents** when there are **`>= 2` independent heavy tracks**, **`>= 6` substantial edited files**, or **parent context `>= 85k` tokens** — skip subagents for small mechanical tweaks where the main window is cheaper (`<= 35` turns). Stay within **`<= 4` subagents per prompt**.
-- **Context Hygiene:** When `CONTEXT_TOKEN_HIGH` (`>= 85k` tokens/turn) fires or after every 2–3 commits, recommend `/compact` (Antigravity) / `/clear` (Claude Code) or a fresh chat + `"ทำต่อ"`.
+- **Pre-Mapped Fast Path (Skip Explorers, Smart Sharding):** When target files/lines are already given in the prompt, skip explorer subagents. Delegate **`2–4` parallel worker subagents** when there are **`>= 2` independent heavy tracks**, **`>= 6` substantial edited files**, or **parent context `>= 110k` tokens** — skip subagents for small mechanical tweaks where the main window is cheaper (`<= 35` turns). Stay within **`<= 4` subagents per prompt**.
+- **Context Hygiene:** When `CONTEXT_TOKEN_HIGH` (`>= 110k` tokens/turn) fires or after every 2–3 commits, recommend `/compact` (Antigravity) / `/clear` (Claude Code) or a fresh chat + `"ทำต่อ"`.
 - **6-Turn Investigation / SSH Ceiling:** Batch remote checks (`ssh`/`docker`/`psql`/`gh`) into 1–2 compound commands; if tracing exceeds 6 calls without a fix, stop and delegate to a fresh subagent.
 - **One Slice Per Prompt:** Complete the requested slice, verify with fresh terminal output, report, and stop.
 

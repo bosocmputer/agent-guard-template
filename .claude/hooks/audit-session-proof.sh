@@ -726,6 +726,17 @@ for ag_cid, ag_info in ag_map.items():
         if ag_acc["opus"] > 0 or ag_acc["sub_calls"] > 0 or ag_acc["sub_files"] > 0:
             all_sessions.append(ag_acc)
 
+if len(ag_map) > 10:
+    ranked_ag = sorted(
+        ag_map.items(),
+        key=lambda kv: (
+            1 if kv[0] == last_cid else 0,
+            float(kv[1].get("epoch", 0)) if isinstance(kv[1], dict) else 0.0,
+        ),
+    )
+    ag_map = dict(ranked_ag[-10:])
+    ag_dirty = True
+
 if ag_dirty and os.path.isfile(t_file):
     try:
         td["agSessions"] = ag_map
@@ -911,7 +922,8 @@ def sync_task_state(r_dir):
     if commits:
         auto_lines.append("- **Recent Commits (`git log -n 5`):**")
         for c in commits:
-            auto_lines.append(f"  - `{c}`")
+            c_short = (c[:137] + "...") if len(c) > 140 else c
+            auto_lines.append(f"  - `{c_short}`")
     auto_block = "\n".join(auto_lines) + "\n"
     base_content = ""
     prev_head_sha = ""
@@ -1240,10 +1252,10 @@ if brief_mode:
         tripwires.append(f"🔥 `TOKEN_BURST_WARNING` ({' / '.join(burst_parts)})")
     last_cache_tok = int(acc.get("last_cache_tokens") or 0)
     reset_cmd = "พิมพ์ `/compact` หรือเปิดแชทใหม่" if acc.get("engine") == "antigravity" else "พิมพ์ `/clear`"
-    if last_cache_tok >= 110000:
-        tripwires.append(f"🚨 `CONTEXT_TOKEN_BLOAT` (Context สะสม {last_cache_tok:,} tokens/รอบ >= 110k — โหมด Survival Mode หรือ{reset_cmd})")
-    elif last_cache_tok >= 85000:
-        tripwires.append(f"⚠️ `CONTEXT_TOKEN_HIGH` (Context สะสม {last_cache_tok:,} tokens/รอบ >= 85k — แนะนำ{reset_cmd}เมื่อจบขั้นนี้)")
+    if last_cache_tok >= 150000:
+        tripwires.append(f"🚨 `CONTEXT_TOKEN_BLOAT` (Context สะสม {last_cache_tok:,} tokens/รอบ >= 150k — โหมด Survival Mode หรือ{reset_cmd})")
+    elif last_cache_tok >= 110000:
+        tripwires.append(f"⚠️ `CONTEXT_TOKEN_HIGH` (Context สะสม {last_cache_tok:,} tokens/รอบ >= 110k — แนะนำ{reset_cmd}เมื่อจบขั้นนี้)")
     elif acc["opus"] >= 90:
         tripwires.append(f"🛡️ `SURVIVAL_MODE_ACTIVE` (หน้าต่างหลักสะสม {acc['opus']} รอบ >= 90 — ใช้โหมด Ultra-Thin Dispatcher โยนงานให้ Subagent สด หรือ{reset_cmd})")
     elif acc["opus"] >= 65:
@@ -1261,7 +1273,7 @@ if brief_mode:
     if tripwires:
         print(f"- **⚡ Harness Tripwires (Layer 6 SLA):** {' | '.join(tripwires)}{burn_note}")
     else:
-        ctx_note = f" · Context `{last_cache_tok:,}/110,000 tokens`" if last_cache_tok > 0 else ""
+        ctx_note = f" · Context `{last_cache_tok:,}/150,000 tokens`" if last_cache_tok > 0 else ""
         print(f"- **⚡ Harness Tripwires (Layer 6 SLA):** ✅ `ปกติ (No Behavioral Drift)` — รอบคำสั่ง `{cmd_opus}/{turn_ceiling}` · สะสมหน้าต่างหลัก `{acc['opus']}/65`{ctx_note}{burn_note}")
     sys.exit(0)
 
